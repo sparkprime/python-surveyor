@@ -103,7 +103,8 @@ _ALL_CHECKS_DATA: tuple[
     (
         "optional-param-default",
         "FunctionDef with >=1 defaulted positional or keyword-only parameter, "
-        "excluding FastAPI/Flask route handlers (verified via real imports).",
+        "excluding FastAPI/Flask route handlers (verified via real imports, "
+        "even when the app is imported from another scanned module).",
         "Defaulted parameters are often added to avoid updating existing "
         "call sites, but they make it impossible for pyright to flag "
         "callers that should be passing an explicit value — the type "

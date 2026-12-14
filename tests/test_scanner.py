@@ -122,6 +122,33 @@ def test_build_corpus_param_locations(tmp_path):
     assert len(corpus.param_locations["db"]) == 2
 
 
+def test_build_corpus_framework_indices(tmp_path):
+    source = "from fastapi import FastAPI\napp = FastAPI()\n"
+    path = tmp_path / "lib.py"
+    path.write_text(source, encoding="utf-8")
+    source_file = SourceFile(
+        path=path,
+        source=source,
+        lines=tuple(source.splitlines()),
+        tree=ast.parse(source),
+        tokens=(),
+    )
+    plain_source = "app = object()\n"
+    plain_path = tmp_path / "plain.py"
+    plain_path.write_text(plain_source, encoding="utf-8")
+    plain_file = SourceFile(
+        path=plain_path,
+        source=plain_source,
+        lines=tuple(plain_source.splitlines()),
+        tree=ast.parse(plain_source),
+        tokens=(),
+    )
+    corpus = _build_corpus([source_file, plain_file], 5, COVERED_PYLINT_IDS)
+    assert corpus.framework_objects == {path: frozenset({"app"})}
+    assert corpus.framework_modules["lib"] == frozenset({path})
+    assert "plain" not in corpus.framework_modules
+
+
 def test_scan_result_is_sorted(tmp_path):
     (tmp_path / "b.py").write_text(
         "from __future__ import annotations\n", encoding="utf-8"
@@ -144,6 +171,8 @@ def test_corpus_is_immutable():
         param_locations={},
         max_samples=5,
         covered_pylint_ids=COVERED_PYLINT_IDS,
+        framework_objects={},
+        framework_modules={},
     )
     with pytest.raises(dataclasses.FrozenInstanceError):
         corpus.max_samples = 10  # type: ignore[misc]

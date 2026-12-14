@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from python_surveyor.checks import ALL_CHECKS, COVERED_PYLINT_IDS, CheckSpec
+from python_surveyor.frameworks import framework_object_names, importable_module_names
 from python_surveyor.model import Finding, Location, ParseError
 
 DEFAULT_PRUNED_DIRS: tuple[str, ...] = (
@@ -68,14 +69,21 @@ class Corpus:
     ``param_locations`` answers "is this name used as a parameter anywhere?"
     and pairs each hit with the enclosing function's name so the
     fixture-naming check can spot redefined-outer-name collisions.
-    ``max_samples`` is the cap checks apply when sampling note entries (set
-    by the scanner from the CLI flag so checks don't need optional
-    parameters of their own).
+    ``framework_objects`` maps each scanned file that directly constructs a
+    FastAPI/Flask app/router instance (``app = FastAPI()``) to the names it
+    binds, and ``framework_modules`` maps every dotted module name such a
+    file could be imported by to those files — together they let the
+    optional-param-default check recognise route handlers on an app
+    imported from another scanned module. ``max_samples`` is the cap
+    checks apply when sampling note entries (set by the scanner from the
+    CLI flag so checks don't need optional parameters of their own).
     """
 
     param_locations: dict[str, tuple[tuple[Location, str], ...]]
     max_samples: int
     covered_pylint_ids: frozenset[str]
+    framework_objects: dict[Path, frozenset[str]]
+    framework_modules: dict[str, frozenset[Path]]
 
 
 @dataclass(frozen=True)
@@ -176,14 +184,28 @@ def _build_corpus(
     covered_pylint_ids: frozenset[str],
 ) -> Corpus:
     param_locations: dict[str, list[tuple[Location, str]]] = {}
+    # FastAPI/Flask app/router instances constructed in scanned files,
+    # indexed by file (for exact relative-import resolution) and by every
+    # module name the file could be imported by (for absolute imports).
+    # See python_surveyor/frameworks.py for what counts as an instance.
+    framework_objects: dict[Path, frozenset[str]] = {}
+    framework_modules: dict[str, set[Path]] = {}
     for source_file in source_files:
         for node in ast.walk(source_file.tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 _collect_params(node, source_file.path, param_locations)
+        objects = frozenset(framework_object_names(source_file.tree))
+        if not objects:
+            continue
+        framework_objects[source_file.path] = objects
+        for name in importable_module_names(source_file.path):
+            framework_modules.setdefault(name, set()).add(source_file.path)
     return Corpus(
         param_locations={k: tuple(v) for k, v in param_locations.items()},
         max_samples=max_samples,
         covered_pylint_ids=covered_pylint_ids,
+        framework_objects=framework_objects,
+        framework_modules={k: frozenset(v) for k, v in framework_modules.items()},
     )
 
 

@@ -31,6 +31,7 @@ def fixture_make_source_file(tmp_path: Path) -> Callable[[str, str], SourceFile]
 
     def make_source_file(name: str, source: str) -> SourceFile:
         path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(source, encoding="utf-8")
         tree = ast.parse(source, filename=str(path))
         tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
@@ -52,6 +53,8 @@ def fixture_empty_corpus() -> Corpus:
         param_locations={},
         max_samples=10,
         covered_pylint_ids=COVERED_PYLINT_IDS,
+        framework_objects={},
+        framework_modules={},
     )
 
 

@@ -227,3 +227,234 @@ def test_staticmethod_decorator_still_flagged(make_source_file, empty_corpus):
     source_file = make_source_file("a.py", source)
     findings = run(source_file, empty_corpus)
     assert len(findings) == 1
+
+
+# --- App/router imported from another scanned module ------------------------
+
+
+_FASTAPI_LIB = "from fastapi import FastAPI\napp = FastAPI()\n"
+
+
+def test_app_imported_from_library_module_excluded(make_source_file, make_corpus):
+    corpus = make_corpus({"lib.py": _FASTAPI_LIB})
+    source = (
+        "from lib import app\n"
+        "@app.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_app_imported_with_alias_excluded(make_source_file, make_corpus):
+    corpus = make_corpus({"lib.py": _FASTAPI_LIB})
+    source = (
+        "from lib import app as application\n"
+        "@application.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_router_imported_from_library_module_excluded(make_source_file, make_corpus):
+    lib = "from fastapi import APIRouter\nrouter = APIRouter()\n"
+    corpus = make_corpus({"lib.py": lib})
+    source = (
+        "from lib import router\n"
+        "@router.post('/x')\n"
+        "async def create(q: int = 0):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_flask_app_imported_from_library_module_excluded(make_source_file, make_corpus):
+    lib = "from flask import Flask\napp = Flask(__name__)\n"
+    corpus = make_corpus({"lib.py": lib})
+    source = (
+        "from lib import app\n"
+        "@app.route('/x')\n"
+        "def handler(q='a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_import_module_attribute_decorator_excluded(make_source_file, make_corpus):
+    corpus = make_corpus({"lib.py": _FASTAPI_LIB})
+    source = (
+        "import lib\n"
+        "@lib.app.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_import_module_alias_attribute_decorator_excluded(
+    make_source_file, make_corpus
+):
+    corpus = make_corpus({"lib.py": _FASTAPI_LIB})
+    source = (
+        "import lib as backend\n"
+        "@backend.app.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_from_package_import_submodule_attribute_decorator_excluded(
+    make_source_file, make_corpus
+):
+    corpus = make_corpus({"pkg/lib.py": _FASTAPI_LIB})
+    source = (
+        "from pkg import lib\n"
+        "@lib.app.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_dotted_absolute_import_excluded(make_source_file, make_corpus):
+    corpus = make_corpus({"pkg/lib.py": _FASTAPI_LIB})
+    source = (
+        "from pkg.lib import app\n"
+        "@app.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_relative_import_from_package_init_excluded(make_source_file, make_corpus):
+    corpus = make_corpus({"pkg/__init__.py": _FASTAPI_LIB})
+    source = (
+        "from . import app\n"
+        "@app.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("pkg/routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_relative_import_from_sibling_module_excluded(make_source_file, make_corpus):
+    corpus = make_corpus({"pkg/lib.py": _FASTAPI_LIB})
+    source = (
+        "from .lib import app\n"
+        "@app.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("pkg/routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_relative_import_parent_package_module_excluded(make_source_file, make_corpus):
+    corpus = make_corpus({"pkg/lib.py": _FASTAPI_LIB})
+    source = (
+        "from ..lib import app\n"
+        "@app.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("pkg/sub/routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_relative_import_submodule_attribute_decorator_excluded(
+    make_source_file, make_corpus
+):
+    corpus = make_corpus({"pkg/lib.py": _FASTAPI_LIB})
+    source = (
+        "from . import lib\n"
+        "@lib.app.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("pkg/routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_star_import_from_library_excluded(make_source_file, make_corpus):
+    corpus = make_corpus({"lib.py": _FASTAPI_LIB})
+    source = (
+        "from lib import *\n"
+        "@app.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("routes.py", source)
+    findings = run(source_file, corpus)
+    assert findings == []
+
+
+def test_app_imported_from_non_framework_module_still_flagged(
+    make_source_file, make_corpus
+):
+    """An ``app`` imported from a module that does not construct one is flagged."""
+    corpus = make_corpus({"other.py": "app = object()\n"})
+    source = (
+        "from other import app\n"
+        "@app.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("routes.py", source)
+    findings = run(source_file, corpus)
+    assert len(findings) == 1
+
+
+def test_non_framework_name_from_library_still_flagged(make_source_file, make_corpus):
+    """Importing a non-instance name from a library does not exclude handlers."""
+    lib = _FASTAPI_LIB + "def helper():\n    pass\n"
+    corpus = make_corpus({"lib.py": lib})
+    source = (
+        "from lib import helper\n"
+        "@helper.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+    )
+    source_file = make_source_file("routes.py", source)
+    findings = run(source_file, corpus)
+    assert len(findings) == 1
+
+
+def test_imported_handler_and_plain_function_mixed(make_source_file, make_corpus):
+    """An imported-app handler is excluded but a plain function still flagged."""
+    corpus = make_corpus({"lib.py": _FASTAPI_LIB})
+    source = (
+        "from lib import app\n"
+        "@app.get('/x')\n"
+        "def handler(q: str = 'a'):\n"
+        "    return q\n"
+        "def plain(x=1):\n"
+        "    return x\n"
+    )
+    source_file = make_source_file("routes.py", source)
+    findings = run(source_file, corpus)
+    assert len(findings) == 1
+    assert findings[0].line == 5
